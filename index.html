@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>내 링크 모음</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; padding: 48px 20px; background: #f3f1fb; color: #1f1b3a;
+         font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  main { max-width: 440px; margin: 0 auto; text-align: center; }
+  .avatar { width: 96px; height: 96px; margin: 0 auto; border-radius: 50%; background: #1f1b3a; color: #fff;
+            display: grid; place-items: center; font-size: 40px; }
+  h1 { margin: 16px 0 4px; font-size: 24px; }
+  h2 { margin: 36px 0 12px; font-size: 15px; }
+  p { margin: 0; color: #5d587a; }
+  .card, button { display: flex; align-items: center; gap: 14px; width: 100%; margin-bottom: 12px; padding: 14px 18px;
+          border: 2px solid #1f1b3a; border-radius: 16px; background: #fff; color: inherit; font: inherit;
+          text-align: left; text-decoration: none; box-shadow: 4px 4px 0 var(--c, #1f1b3a); }
+  a.card:hover, button:hover { transform: translate(-1px, -1px); box-shadow: 6px 6px 0 var(--c, #1f1b3a); cursor: pointer; }
+  a:focus-visible, button:focus-visible { outline: 3px solid #5b45e0; outline-offset: 3px; }
+  .icon { font-size: 28px; }
+  .card img { width: 72px; height: 72px; flex: none; border-radius: 10px; object-fit: cover; }
+  .card span { min-width: 0; overflow-wrap: anywhere; }
+  #bio, .card small { white-space: pre-line; }
+  .card b { display: block; }
+  .card small { color: #5d587a; }
+  div.card { opacity: .6; box-shadow: none; }
+</style>
+</head>
+<body>
+<main>
+  <div class="avatar" id="avatar" aria-hidden="true"></div>
+  <h1 id="name"></h1>
+  <p id="bio"></p>
+  <h2>만든 것들</h2>
+  <div id="links"></div>
+  <h2>연락하기</h2>
+  <div id="contacts"></div>
+  <p id="status" role="status"></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+function add(parent, tag, props) {
+  const el = Object.assign(document.createElement(tag), props);
+  $(parent).append(el);
+  return el;
+}
+
+function card(parent, { icon, thumb, title, desc, color, url }) {
+  if (!/^(https?|mailto):/i.test(url)) url = "";
+  const el = add(parent, url ? "a" : "div", { className: "card" });
+  if (url) Object.assign(el, { href: url, target: "_blank", rel: "noopener" });
+  if (color) el.style.setProperty("--c", color);
+  const pic = thumb
+    ? Object.assign(document.createElement("img"), { src: thumb, alt: "" })
+    : Object.assign(document.createElement("span"), { className: "icon", textContent: icon || "🔗" });
+  pic.setAttribute("aria-hidden", "true");
+  const text = document.createElement("span");
+  text.append(
+    Object.assign(document.createElement("b"), { textContent: title }),
+    Object.assign(document.createElement("small"), { textContent: desc || "" }),
+  );
+  el.append(pic, text);
+}
+
+function show(ME) {
+document.title = (ME.name || "내") + " 링크";
+$("name").textContent = ME.name;
+$("avatar").textContent = [...ME.name][0] || "🔗";
+$("bio").textContent = ME.bio;
+ME.links.forEach((link) => card("links", link));
+if (!ME.links.length) add("links", "p", { textContent: "아직 올린 것이 없어요." });
+if (ME.email) {
+  card("contacts", { icon: "✉️", title: "메일 보내기", desc: ME.email, color: "#e8590c",
+    url: `mailto:${ME.email}?subject=${encodeURIComponent("링크 페이지 보고 연락드려요")}` });
+  const copy = add("contacts", "button", { type: "button", textContent: "📋 메일 주소 복사" });
+  copy.onclick = () => navigator.clipboard.writeText(ME.email).then(
+    () => $("status").textContent = "복사했어요.",
+    () => $("status").textContent = "복사가 안 돼요. 직접 적어 주세요: " + ME.email,
+  );
+}
+if (ME.instagram) card("contacts", { icon: "💬", title: "인스타그램 DM", desc: "@" + ME.instagram, color: "#d6336c",
+  url: "https://ig.me/m/" + encodeURIComponent(ME.instagram) });
+if (ME.kakao) card("contacts", { icon: "🟡", title: "카카오톡 오픈채팅", desc: "바로 대화하기", color: "#fab005", url: ME.kakao });
+if (!$("contacts").children.length) add("contacts", "p", { textContent: "연락처 준비 중이에요." });
+}
+
+fetch("data.json", { cache: "no-store" })
+  .then((r) => r.ok ? r.json() : Promise.reject())
+  .then(show)
+  .catch(() => $("status").textContent = "내용을 불러오지 못했어요. 새로고침해 주세요.");
+</script>
+</body>
+</html>

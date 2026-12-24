@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>운영자 페이지</title>
+<style>
+  * { box-sizing: border-box; }
+  body { max-width: 520px; margin: 0 auto; padding: 24px 20px 96px; background: #f3f1fb; color: #1f1b3a;
+         font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  h1 { font-size: 22px; } h2 { font-size: 16px; margin-top: 32px; }
+  label { display: block; margin: 10px 0 0; font-size: 14px; }
+  input, textarea { display: block; width: 100%; margin-top: 4px; padding: 10px; border: 1px solid #8a85a8; border-radius: 8px; font: inherit; }
+  button { padding: 10px 14px; border: 2px solid #1f1b3a; border-radius: 10px; background: #fff; font: inherit; cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  fieldset, details { margin: 0 0 14px; padding: 14px; border: 2px solid #1f1b3a; border-radius: 14px; background: #fff; }
+  fieldset img { display: block; max-width: 100%; max-height: 160px; margin-top: 8px; border-radius: 8px; }
+  fieldset button { margin: 12px 8px 0 0; }
+  footer { position: fixed; inset: auto 0 0; padding: 12px; background: #fff; border-top: 2px solid #1f1b3a; text-align: center; }
+  #status { display: block; margin-top: 6px; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>운영자 페이지</h1>
+<p><a href="../">방문자 화면 보기</a></p>
+
+<details id="setup">
+  <summary>GitHub 연결 (처음 한 번)</summary>
+  <label>저장소 (아이디/저장소이름)<input id="repo" autocomplete="off" spellcheck="false"></label>
+  <label>토큰 (이 저장소의 Contents 읽기·쓰기 권한만)<input id="token" type="password" autocomplete="off"></label>
+  <p><button type="button" id="connect">연결</button> <button type="button" id="disconnect">연결 끊기</button></p>
+</details>
+
+<h2>내 소개와 연락처</h2>
+<p><small>여기 적은 연락처는 누구나 볼 수 있어요. 비워 두면 안 보입니다.</small></p>
+<label>이름<input data-me="name"></label>
+<label>한 줄 소개<textarea data-me="bio" rows="2"></textarea></label>
+<label>메일<input data-me="email" type="email"></label>
+<label>인스타그램 아이디 (@ 없이)<input data-me="instagram"></label>
+<label>카카오톡 오픈채팅 주소<input data-me="kakao" type="url"></label>
+
+<h2>링크</h2>
+<div id="list"></div>
+<button type="button" id="new">+ 링크 추가</button>
+
+<footer>
+  <button type="button" id="save" disabled>저장해서 공개</button>
+  <button type="button" id="download" disabled>data.json 내려받기</button>
+  <span id="status" role="status">불러오는 중…</span>
+</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const say = (text) => $("status").textContent = text;
+const repo = localStorage.getItem("links-repo") || "";
+const token = localStorage.getItem("links-token") || "";
+let data, sha, dirty = false;
+
+async function github(accept = "application/vnd.github+json", options = {}) {
+  const res = await fetch(`https://api.github.com/repos/${repo}/contents/data.json`, {
+    cache: "no-store", ...options, headers: { Authorization: "Bearer " + token, Accept: accept },
+  });
+  if (!res.ok) throw Object.assign(new Error("GitHub " + res.status), { status: res.status });
+  return res;
+}
+
+async function load() {
+  if (repo && token) {
+    const file = await (await github()).json();
+    sha = file.sha;
+    data = await (await github("application/vnd.github.raw+json")).json();
+  } else {
+    const res = await fetch("../data.json", { cache: "no-store" });
+    if (!res.ok) throw new Error(res.status);
+    data = await res.json();
+  }
+}
+
+function field(box, label, item, key, tag = "input") {
+  const wrap = document.createElement("label");
+  const input = document.createElement(tag);
+  input.value = item[key] || "";
+  input.oninput = () => { item[key] = input.value; dirty = true; };
+  wrap.append(label, input);
+  box.append(wrap);
+  return input;
+}
+
+function button(box, text, onclick, disabled = false) {
+  box.append(Object.assign(document.createElement("button"), { type: "button", textContent: text, onclick, disabled }));
+}
+
+// 사진은 800px JPEG 로 줄여서 data.json 안에 함께 저장
+async function shrink(file) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 800 / Math.max(bmp.width, bmp.height));
+  const canvas = Object.assign(document.createElement("canvas"), { width: Math.round(bmp.width * scale), height: Math.round(bmp.height * scale) });
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", 0.8);
+}
+
+function render() {
+  $("list").replaceChildren(...data.links.map((link, i) => {
+    const box = document.createElement("fieldset");
+    box.append(Object.assign(document.createElement("legend"), { textContent: "링크 " + (i + 1) }));
+    const file = field(box, "썸네일 사진", {}, "file");
+    file.type = "file";
+    file.accept = "image/*";
+    file.onchange = async () => {
+      if (!file.files[0]) return;
+      try { link.thumb = await shrink(file.files[0]); dirty = true; render(); }
+      catch { say("이 사진은 읽을 수 없어요. JPG나 PNG로 올려 주세요."); }
+    };
+    if (link.thumb) box.append(Object.assign(document.createElement("img"), { src: link.thumb, alt: "썸네일 미리보기" }));
+    field(box, "제목", link, "title");
+    field(box, "설명", link, "desc", "textarea");
+    field(box, "주소", link, "url").placeholder = "https://";
+    const move = (to) => { data.links.splice(to, 0, ...data.links.splice(i, 1)); dirty = true; render(); };
+    button(box, "↑ 위로", () => move(i - 1), i === 0);
+    button(box, "↓ 아래로", () => move(i + 1), i === data.links.length - 1);
+    button(box, "삭제", () => { if (confirm("이 링크를 지울까요?")) { data.links.splice(i, 1); dirty = true; render(); } });
+    return box;
+  }));
+}
+
+function output() {
+  for (const link of data.links) {
+    link.url = (link.url || "").trim();
+    if (link.url && !/^https?:\/\//i.test(link.url)) link.url = "https://" + link.url;
+  }
+  render();
+  return new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+}
+
+const base64 = (blob) => new Promise((done) => {
+  const reader = new FileReader();
+  reader.onload = () => done(reader.result.split(",")[1]);
+  reader.readAsDataURL(blob);
+});
+
+$("save").onclick = async () => {
+  $("save").disabled = true;
+  say("저장 중…");
+  try {
+    const content = await base64(output());
+    dirty = false;
+    const res = await github(undefined, { method: "PUT", body: JSON.stringify({ message: "update links", content, sha }) });
+    sha = (await res.json()).content.sha;
+    say("저장했어요. 방문자 화면에는 1~2분 뒤 반영됩니다.");
+  } catch (e) {
+    dirty = true;
+    say(e.status === 409 ? "다른 곳에서 먼저 저장됐어요. 새로고침한 뒤 다시 고쳐 주세요."
+      : "저장하지 못했어요 (" + e.message + "). 토큰 권한과 인터넷을 확인해 주세요.");
+  }
+  $("save").disabled = false;
+};
+
+$("download").onclick = () => {
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(output()), download: "data.json" });
+  a.click();
+  URL.revokeObjectURL(a.href);
+  dirty = false;
+};
+
+$("new").onclick = () => { if (data) { data.links.push({ title: "", desc: "", url: "" }); dirty = true; render(); } };
+
+// GitHub Pages 주소라면 저장소 이름을 미리 채움
+const host = location.hostname.match(/^(.+)\.github\.io$/);
+$("repo").value = repo || (host ? `${host[1]}/${location.pathname.split("/")[1] === "admin" ? location.hostname : location.pathname.split("/")[1]}` : "");
+$("connect").onclick = () => {
+  localStorage.setItem("links-repo", $("repo").value.trim());
+  localStorage.setItem("links-token", $("token").value.trim() || token);
+  location.reload();
+};
+$("disconnect").onclick = () => {
+  localStorage.removeItem("links-repo");
+  localStorage.removeItem("links-token");
+  location.reload();
+};
+window.onbeforeunload = (e) => { if (dirty) e.preventDefault(); };
+
+// 불러오기에 실패하면 저장 버튼을 켜지 않음: 빈 화면이 기존 내용을 덮어쓰지 않도록
+load().then(() => {
+  for (const input of document.querySelectorAll("[data-me]")) {
+    input.value = data[input.dataset.me] || "";
+    input.oninput = () => { data[input.dataset.me] = input.value.trim(); dirty = true; };
+  }
+  render();
+  $("download").disabled = false;
+  $("save").disabled = !(repo && token);
+  $("setup").open = !(repo && token);
+  say(repo && token ? "GitHub에 연결됨" : "GitHub를 연결하면 저장 버튼이 켜져요.");
+}).catch((e) => {
+  $("setup").open = true;
+  say("불러오지 못했어요 (" + e.message + "). 연결 정보를 확인해 주세요.");
+});
+</script>
+</body>
+</html>
