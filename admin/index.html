@@ -168,9 +168,7 @@ $("download").onclick = () => {
 
 $("new").onclick = () => { if (data) { data.links.push({ title: "", desc: "", url: "" }); dirty = true; render(); } };
 
-// GitHub Pages 주소라면 저장소 이름을 미리 채움
-const host = location.hostname.match(/^(.+)\.github\.io$/);
-$("repo").value = repo || (host ? `${host[1]}/${location.pathname.split("/")[1] === "admin" ? location.hostname : location.pathname.split("/")[1]}` : "");
+$("repo").value = repo || "Smaseeun2/link";
 $("connect").onclick = () => {
   localStorage.setItem("links-repo", $("repo").value.trim());
   localStorage.setItem("links-token", $("token").value.trim() || token);
