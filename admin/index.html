@@ -108,7 +108,7 @@ function render() {
   $("list").replaceChildren(...data.links.map((link, i) => {
     const box = document.createElement("fieldset");
     box.append(Object.assign(document.createElement("legend"), { textContent: "링크 " + (i + 1) }));
-    const file = field(box, "썸네일 사진", {}, "file");
+    const file = field(box, "썸네일 사진 (가로 16:9 권장)", {}, "file");
     file.type = "file";
     file.accept = "image/*";
     file.onchange = async () => {
